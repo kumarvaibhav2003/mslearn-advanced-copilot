@@ -1,13 +1,28 @@
-# See here for image contents: https://github.com/microsoft/vscode-dev-containers/tree/v0.245.0/containers/python-3/.devcontainer/base.Dockerfile
+# Use an official Python runtime as a parent image
+FROM python:3.10-slim
 
-# [Choice] Python version (use -bullseye variants on local arm64/Apple Silicon): 3, 3.10, 3.9, 3.8, 3.7, 3.6, 3-bullseye, 3.10-bullseye, 3.9-bullseye, 3.8-bullseye, 3.7-bullseye, 3.6-bullseye, 3-buster, 3.10-buster, 3.9-buster, 3.8-buster, 3.7-buster, 3.6-buster
-ARG VARIANT="3.10-bullseye"
-FROM mcr.microsoft.com/vscode/devcontainers/python:0-${VARIANT}
+# Prevent Python from writing .pyc files and buffer stdout/stderr
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 
-# Define the path to the virtualenv to work with
-ARG VENV_PATH="/home/vscode/venv"
+# Set workdir
+WORKDIR /app
 
-COPY requirements.txt /tmp/pip-tmp/
-RUN su vscode -c "python -m venv /home/vscode/venv" \
-   && su vscode -c "${VENV_PATH}/bin/pip --disable-pip-version-check --no-cache-dir install -r /tmp/pip-tmp/requirements.txt" \
-   && rm -rf /tmp/pip-tmp
+# Install system build deps needed by some Python packages (uvicorn[standard] extras)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy and install Python dependencies
+COPY requirements.txt .
+RUN pip install --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY . .
+
+# Expose the port uvicorn uses
+EXPOSE 8000
+
+# Default command to run the FastAPI app (serves [`main.app`](main.py))
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
